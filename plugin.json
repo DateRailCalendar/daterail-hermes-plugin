@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "daterail",
+  "version": "1.0.0",
+  "description": "Add, change, list and remove gigs in your DateRail agenda from plain chat text. MCP server plus the daterail-gigs skill.",
+  "author": {
+    "name": "DateRail",
+    "url": "https://daterail.com"
+  },
+  "homepage": "https://daterail.com/developers#hermes",
+  "repository": "https://github.com/DateRailCalendar/daterail-hermes-plugin",
+  "license": "MIT-0",
+  "keywords": [
+    "gigs",
+    "agenda",
+    "concerts",
+    "events",
+    "music",
+    "daterail"
+  ]
+}

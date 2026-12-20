@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "daterail": {
+      "type": "streamable-http",
+      "url": "https://daterail.com/mcp",
+      "headers": { "Authorization": "Bearer ${DATERAIL_API_KEY}" }
+    }
+  }
+}
