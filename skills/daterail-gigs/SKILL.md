@@ -1,6 +1,6 @@
 ---
 name: daterail-gigs
-description: Add, change, list or remove gigs (concerts, shows, events) in a DateRail agenda from plain chat text, like "zet 14 maart Paradiso Amsterdam 20:30 erbij", a pasted mail from a booking agent, or "maak Vera uitverkocht". Use whenever the user wants something in, out of, or changed in their DateRail agenda, or asks what is in it.
+description: Add, change, list or remove gigs (concerts, shows, events) in a DateRail agenda from plain chat text, like "add March 14, Paradiso Amsterdam, 8:30pm", a pasted email from a booking agent, or "mark the Vera show as sold out". Works in any language the user writes in. Use whenever the user wants something in, out of, or changed in their DateRail agenda, or asks what is in it.
 ---
 
 # DateRail gigs
@@ -24,57 +24,80 @@ Use the first that works:
 | Add gigs (max 50 per call) | `add_gigs` | `POST /gigs` with `{"gigs":[…]}` |
 | Preview a change | `update_gig` with `dryRun: true` | `PATCH /gigs/{id}` with the changed fields and `"dryRun":true` |
 | Change a gig (only the fields you send) | `update_gig` | `PATCH /gigs/{id}` |
-| Delete one gig | `delete_gig` | `DELETE /gigs/{id}` |
-| Delete several gigs (max 50) | `delete_gigs` | `POST /gigs/delete` with `{"ids":["m1","m2"]}` (`"dryRun":true` to check) |
+| Delete one gig | `delete_gig` with `id` | `DELETE /gigs/{id}` |
+| Delete one gig by its `externalId` | `delete_gig` with `externalId` | `DELETE /gigs/by-external-id/{externalId}` |
+| Delete several gigs (max 50) | `delete_gigs` | `POST /gigs/delete` with `{"ids":["m1","m2"]}` and/or `{"externalIds":["show-1"]}` (`"dryRun":true` to check) |
 
 `dryRun` may go in the JSON body or as `?dryRun=true`. A change preview returns `before` and `gig` (old and new). Ids look like `m123`.
+Deleting by `externalId` is idempotent: if no gig has it (anymore), the answer is `deleted: false` (or the value is in `notFoundExternalIds`), not an error. Unknown `ids` come back in `notFound`.
 
-If nothing works, explain the one-time setup and stop: the user creates a key in the DateRail app under
-**Optredens › API en AI-assistenten** and puts it in the assistant's MCP settings or in the `DATERAIL_API_KEY`
-environment variable (Hermes: `~/.hermes/.env`, OpenClaw: `~/.openclaw/.env`; see https://daterail.com/developers). **Never ask the user to paste the API key into the chat.**
+If nothing works, explain the one-time setup and stop. There are two ways:
+
+- **Sign in with DateRail** (Claude, ChatGPT and other apps that support MCP with OAuth): connect `https://daterail.com/mcp` as a connector
+  (in Claude: the DateRail connector, or Settings › Connectors › Add custom connector), sign in, pick **one** agenda and click Allow.
+  Each connection belongs to that one agenda; for another band, connect again and pick that agenda.
+- **API key** (Claude Code, Codex, Hermes, OpenClaw, scripts): the user creates a key in the DateRail app under
+  **Shows › API and AI assistants** and puts it in the assistant's MCP settings or in the `DATERAIL_API_KEY`
+  environment variable (Hermes: `~/.hermes/.env`, OpenClaw: `~/.openclaw/.env`; see https://daterail.com/developers).
+
+**Never ask the user to paste the API key or a password into the chat.**
 If they paste one anyway, do not repeat it, and tell them to revoke it in the app and make a new one, because it is now in the chat history.
 
 ## Turning text into gigs
 
-Call `get_agenda` once per conversation to learn the agenda name, timezone and **today's date**. Then for each gig:
+Call `get_agenda` once per conversation to learn the agenda's `id`, name, timezone and **today's date**.
+If the user names a band or venue that is not the connected agenda, stop before sending gig data: say which agenda is connected and ask them to connect the right one. Never silently put gigs in another band's agenda.
+Then for each gig:
 
-- `date`: `YYYY-MM-DD`. Resolve "14 maart", "vr 8 jan", "eind januari, de 30e", "next Saturday" against today, choosing the next upcoming date. If the user also gave a weekday, check it matches; if not, ask.
-- `time`: the **start time** (`aanvang`, `begin`, `show`) as `HH:MM`, 24h. "half negen 's avonds" is 20:30, "21u" is 21:00, "8pm" is 20:00. Put the doors time in `notes` ("Deuren 19:30"). Leave `time` out if none is given.
-- `venue` and `city` separately ("Paradiso Amsterdam" → venue Paradiso, city Amsterdam). Use the **main venue name** in `venue` and put a hall or room ("kleine zaal", "Oude Zaal") in `notes`; that keeps duplicate detection working. Never invent a city the user did not imply; ask if unsure.
-- Festival or named event: its name in `title`, the location in `venue`/`city`. Multi-day: `endDate` is the last day ("13 en 14 februari" → date 13th, endDate 14th).
-- `price` as written ("€17,50"). Free entry ("gratis", "free", "vrije toegang"): `status: "free"` and no price, unless another status applies (optie, uitverkocht); then use that status and put "gratis" in `price`.
+- `date`: `YYYY-MM-DD`. Resolve "March 14", "Fri Jan 8", "end of January, the 30th", "next Saturday" against today, choosing the next upcoming date. If the user also gave a weekday, check it matches; if not, ask.
+- `time`: the **start time** ("start", "show", "showtime", "on stage") as `HH:MM`, 24h. "half past eight in the evening" is 20:30, "9pm" is 21:00, "21h" is 21:00. Put the doors time in `notes` ("Doors 19:30"). Leave `time` out if none is given.
+- `venue` and `city` separately ("Paradiso Amsterdam" → venue Paradiso, city Amsterdam). Use the **main venue name** in `venue` and put a hall or room ("small hall", "Upstairs") in `notes`; that keeps duplicate detection working. Never invent a city the user did not imply; ask if unsure.
+- Festival or named event: its name in `title`, the location in `venue`/`city`. Multi-day: `endDate` is the last day ("February 13 and 14" → date 13th, endDate 14th).
+- `price` as written ("€17.50", "$25"). Free entry ("free", "free admission", "no cover"): `status: "free"` and no price, unless another status applies (on hold, sold out); then use that status and put "free" in `price`.
 - `ticketUrl` for a ticket link; `infoUrl` for another link.
-- `status`: `tentative` for "optie", "onder voorbehoud", "nog niet bevestigd"; `soldout` for "uitverkocht"; `cancelled` for "afgelast"; `postponed` only when it is postponed **without** a new date. Otherwise leave it out (confirmed).
-- `notes`: only extra facts (doors time, hall, support act). Do not repeat the status there ("optie", "onder voorbehoud"); the status already says it, and a stale note would contradict a later change.
+- `status`: `tentative` for "on hold", "hold", "option", "TBC", "not confirmed yet"; `soldout` for "sold out"; `cancelled` for "cancelled", "called off"; `postponed` only when it is postponed **without** a new date. Otherwise leave it out (confirmed).
+- `notes`: only extra facts (doors time, hall, support act). Do not repeat the status there ("on hold", "TBC"); the status already says it, and a stale note would contradict a later change.
 - A missing time is fine: leave `time` out and don't ask, unless the user wants it.
 - One message with several gigs becomes one call with several objects.
 
 ## Adding: preview, confirm, save
 
-1. `preview_gigs` with `{ "gigs": [...] }`. Nothing is saved.
+1. `preview_gigs` with `{ "expectedAgendaId": "<agenda.id from get_agenda>", "gigs": [...] }`. Nothing is saved.
+   Leave out gigs that come back as `duplicate`, `failed` or `would_update` and preview the clean set again: `add_gigs` only adds new gigs.
 2. Show one line per gig, in the user's language, for example:
-   `zo 14 mrt 2027 · 20:30 · Paradiso, Amsterdam · €15`
-   `za 13 – zo 14 feb 2027 · Winterfeest · 013, Tilburg · gratis`
-   Mention any duplicates ("staat er al in"), errors, and the choices you made (year, doors vs. start time). Ask: "Zal ik deze toevoegen?"
-3. Only after a clear yes: `add_gigs` with exactly the same input. If the user changes something, preview again.
-4. Report what was added in one or two lines. **Remember the returned ids** in this conversation, so "haal dat weer weg" or "pas die van Vera aan" can use them.
+   `Sun Mar 14, 2027 · 20:30 · Paradiso, Amsterdam · €15`
+   `Sat Feb 13 – Sun Feb 14, 2027 · Winter Fest · 013, Tilburg · free`
+   Mention any duplicates ("already in the agenda"), errors, and the choices you made (year, doors vs. start time). Ask: "Shall I add these?"
+3. Only after a clear yes: `add_gigs` with exactly the same input, including the same `expectedAgendaId` (with sign-in via OAuth it is required).
+   If the user changes something, preview again. A correction ("no, nine o'clock") is not a yes.
+   With sign-in via OAuth the server only accepts `add_gigs` when it matches the last preview of this connection (valid for 15 minutes).
+4. Report what was added in one or two lines. **Remember the returned ids** in this conversation, so "remove that again" or "change the Vera one" can find the gig. Remember only the id: always fetch its current details again before a change.
+
+## Always work from the current gig
+
+Every gig the server returns has an explicit `status` and `visibility` (`public`, `private` or `hidden`), also when it is confirmed and public. Use only those values: never fill in a status or visibility from memory, from an earlier turn or by guessing. Before every change or removal, fetch the gig again with `list_gigs` (with `from`/`to` around its date), even if you saw it earlier in the conversation; someone may have changed it in DateRail since. In every preview and confirmation show the full current details: date, time, venue, city, status and visibility, then what changes.
 
 ## Changing or removing
 
-- Find gigs with `list_gigs` (or use ids you remember). For past gigs pass an earlier `from`. If several match, ask which one.
-- Change: `update_gig` with the id, only the changed fields and `dryRun: true`; the preview returns `changes` (`field`, `from`, `to`); show them for all gigs at once, one line per gig (`za 16 jan, Vera, Groningen: optie → bevestigd`), and ask once. Then send the same changes without `dryRun`. To make an option definite, send `status: "confirmed"` explicitly. To clear a field, send it as `""`. "Verplaatst naar 19 februari" is a new `date`, status unchanged.
-- Remove: check the ids with `delete_gigs` and `dryRun: true`, list every gig that will go in date order (date and venue), and ask for one explicit yes for that list. Then use `delete_gigs` with all ids in one call (or `delete_gig` for one). Never delete gigs the user did not clearly mean.
+- Find gigs with `list_gigs`, also when you remember the id: always the fresh result, never details from memory. For past gigs pass an earlier `from`. If several match, ask which one.
+- Change: `update_gig` with the id, only the changed fields and `dryRun: true`; the preview returns `before` (the full current gig), `gig` (the full gig after the change), `changes` (`field`, `from`, `to`) and `readable`. Show for all gigs at once, per gig the full current details with status and visibility and then the changes (`Sat Jan 16 · Vera, Groningen · on hold · public: on hold → confirmed`), and ask once. Then send the same changes without `dryRun`. To make an option definite, send `status: "confirmed"` explicitly. To clear a field, send it as `""`. "Moved to February 19" is a new `date`, status unchanged.
+- Remove: check the ids with `delete_gigs` and `dryRun: true`, list every gig that will go in date order (date and venue), and ask for one explicit yes for that list. Then use `delete_gigs` with all ids in one call (or `delete_gig` for one). If the user or their app works with their own `externalId`s, you may pass those instead of looking up the ids. A gig that turns out to be already gone is not a problem; say so in one line. Never delete gigs the user did not clearly mean.
 
 ## Limits and errors
 
 Errors look like `{ "error": { "code", "message", "field" } }`. Fix what you can (for example a date format), otherwise tell the user plainly what is missing.
 
-- Free plan: 20 requests per minute per key and 100 changes per day; Pro: 60 and 2000. Previews count toward the per-minute limit, not the daily one. Use the batch calls above instead of one call per gig.
+- Free plan: 20 requests per minute per key and 30 changes per month (up to 5 unused ones carry over to the next month), and at most 25 upcoming gigs in the agenda. Pro: 60 requests per minute, no monthly limit and no gig limit. Previews count toward the per-minute limit, not the monthly one. Use the batch calls above instead of one call per gig.
 - `rate_limited` (429): wait the `retryAfter` seconds from the error (also in the `Retry-After` header), tell the user you are waiting, then continue where you left off.
-- `quota_exceeded`: the daily limit is reached; tell the user and stop.
+- `quota_exceeded`: the monthly allowance is used up; tell the user when it resets (`error.resetsAt`) and that Pro has no limit, and stop.
+- `gig_limit`: the Free plan holds at most 25 upcoming gigs; nothing was added. Tell the user, existing gigs stay; adding works again once one has passed, or with Pro.
+- `pro_required`: this needs Pro (writing through the REST API, webhooks, Zapier, Make, n8n); tell the user.
 - `unauthorized`: key missing, wrong or revoked; point to the setup above. `insufficient_scope`: the key is read-only.
 - `duplicate` (or status `duplicate` in a batch): it is already in the agenda; say so, don't retry.
 - `missing_place`: ask for the venue or city.
+- `preview_required` (409): the input differs from the last preview, or the preview expired. Preview again and ask again; don't retry blindly.
+- `agenda_mismatch` (409): the connected agenda is not the one in `expectedAgendaId`. Call `get_agenda`, check the band with the user, preview again.
+- Never retry a write whose result is unclear without checking `list_gigs` first.
 
 ## Test environment (sandbox)
 

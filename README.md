@@ -1,7 +1,7 @@
 # DateRail for Hermes Agent and OpenClaw
 
 Keep your [DateRail](https://daterail.com) gig agenda up to date from a chat. Say
-"zet 14 maart Paradiso Amsterdam 20:30 erbij, kaartjes €15" or "make Vera sold out",
+"add March 14, Paradiso Amsterdam, 8:30pm, tickets €15" or "mark the Vera show as sold out",
 and the agent turns it into a proper gig, shows it to you first and only saves it after you say yes.
 It can also list what is coming up, change gigs and remove them (always after an explicit yes).
 
@@ -20,8 +20,8 @@ This is an [Agent Plugins v1](https://agent-plugins.org) package with two parts:
 
 ## 1. Create a key
 
-In DateRail open **Optredens › API en AI-assistenten** and create a key named after the agent, so you can revoke it on its own.
-Choose **Mag: testomgeving** to try it first: that key starts with `dr_test_` and works on a separate test agenda that is never
+In DateRail open **Shows › API and AI assistants** and create a key named after the agent, so you can revoke it on its own.
+Choose **Access: test environment** to try it first: that key starts with `dr_test_` and works on a separate test agenda that is never
 published and never notifies followers. Going live means only swapping the key.
 
 ## 2a. Hermes Agent
@@ -37,8 +37,6 @@ Install the plugin, either from GitHub:
 ```bash
 hermes plugins install DateRailCalendar/daterail-hermes-plugin --enable
 ```
-
-(While this repository is private, this only works for accounts with access to it; use the daterail.com route below.)
 
 or, without GitHub, straight from daterail.com:
 
@@ -77,15 +75,15 @@ Or install everything as one bundle from a checkout: `openclaw plugins install .
 
 ## 3. Using it
 
-Just talk to the agent, in Dutch or English, in the terminal, the desktop app or a messaging channel connected to Hermes:
+Just talk to the agent, in English or any other language it speaks, in the terminal, the desktop app or a messaging channel connected to Hermes:
 
 | You say | What happens |
 |---|---|
-| "Wat staat er in mijn DateRail-agenda?" / "What's on in April?" | Lists upcoming gigs (or that month). |
-| "Zet 14 maart Paradiso Amsterdam 20:30 erbij, kaartjes €15" | Shows `zo 14 mrt 2027 · 20:30 · Paradiso, Amsterdam · €15` and asks "Zal ik deze toevoegen?". Saved only after your yes. |
-| A pasted mail from a booking agent with several dates | One preview with all gigs, one yes, saved in one go. |
-| "Maak Vera uitverkocht" / "Verplaatst naar 19 februari" | Shows the change (`optie → bevestigd`, old → new date) and asks first. |
-| "Haal 1 mei weg" | Lists exactly which gigs will be removed and waits for an explicit yes. |
+| "What's in my DateRail agenda?" / "What's on in April?" | Lists upcoming gigs (or that month). |
+| "Add March 14, Paradiso Amsterdam, 8:30pm, tickets €15" | Shows `Sun Mar 14, 2027 · 20:30 · Paradiso, Amsterdam · €15` and asks "Shall I add this?". Saved only after your yes. |
+| A pasted email from a booking agent with several dates | One preview with all gigs, one yes, saved in one go. |
+| "The Vera show is sold out" / "Moved to February 19" | Shows the change (`confirmed → sold out`, old → new date) and asks first. |
+| "Remove May 1" | Lists exactly which gigs will be removed and waits for an explicit yes. |
 
 What you add appears on your website, in the feeds and for your followers, just like gigs added in DateRail itself.
 With a `dr_test_` key everything goes to the separate test agenda instead, and the agent says so once.
