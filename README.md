@@ -1,14 +1,14 @@
 # DateRail for Hermes Agent and OpenClaw
 
 Keep your [DateRail](https://daterail.com) gig agenda up to date from a chat. Say
-"add March 14, Paradiso Amsterdam, 8:30pm, tickets €15" or "mark the Vera show as sold out",
+"add March 14, De Gloeilamp Amsterdam, 8:30pm, tickets €15" or "mark the Galmhuis show as sold out",
 and the agent turns it into a proper gig, shows it to you first and only saves it after you say yes.
-It can also list what is coming up, change gigs and remove them (always after an explicit yes).
+It can also list what is coming up, change gigs, remove them (always after an explicit yes) and tell you how many followers you have.
 
 This is an [Agent Plugins v1](https://agent-plugins.org) package with two parts:
 
 - **MCP server** `daterail` at `https://daterail.com/mcp` (Streamable HTTP), tools
-  `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `delete_gig`, `delete_gigs`;
+  `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `delete_gig`, `delete_gigs`, `get_followers`;
 - **skill** `daterail-gigs`: how to turn chat text into gigs (dates, start vs. doors time, venue and city, status, price)
   and the preview → confirm → save flow.
 
@@ -21,6 +21,7 @@ This is an [Agent Plugins v1](https://agent-plugins.org) package with two parts:
 ## 1. Create a key
 
 In DateRail open **Shows › API and AI assistants** and create a key named after the agent, so you can revoke it on its own.
+A key belongs to one agenda: create it in the agenda of the band or venue the agent should manage.
 Choose **Access: test environment** to try it first: that key starts with `dr_test_` and works on a separate test agenda that is never
 published and never notifies followers. Going live means only swapping the key.
 
@@ -80,10 +81,11 @@ Just talk to the agent, in English or any other language it speaks, in the termi
 | You say | What happens |
 |---|---|
 | "What's in my DateRail agenda?" / "What's on in April?" | Lists upcoming gigs (or that month). |
-| "Add March 14, Paradiso Amsterdam, 8:30pm, tickets €15" | Shows `Sun Mar 14, 2027 · 20:30 · Paradiso, Amsterdam · €15` and asks "Shall I add this?". Saved only after your yes. |
+| "Add March 14, De Gloeilamp Amsterdam, 8:30pm, tickets €15" | Shows `Sun Mar 14, 2027 · 20:30 · De Gloeilamp, Amsterdam · €15` and asks "Shall I add this?". Saved only after your yes. |
 | A pasted email from a booking agent with several dates | One preview with all gigs, one yes, saved in one go. |
-| "The Vera show is sold out" / "Moved to February 19" | Shows the change (`confirmed → sold out`, old → new date) and asks first. |
+| "The Galmhuis show is sold out" / "Moved to February 19" | Shows the change (`confirmed → sold out`, old → new date) and asks first. |
 | "Remove May 1" | Lists exactly which gigs will be removed and waits for an explicit yes. |
+| "How many followers do we have? Any new ones?" | Totals and new followers (today, last 7 and 30 days). Numbers only: never who they are. |
 
 What you add appears on your website, in the feeds and for your followers, just like gigs added in DateRail itself.
 With a `dr_test_` key everything goes to the separate test agenda instead, and the agent says so once.
