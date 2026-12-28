@@ -39,26 +39,27 @@ Install the plugin, either from GitHub:
 hermes plugins install DateRailCalendar/daterail-hermes-plugin --enable
 ```
 
-or, without GitHub, straight from daterail.com:
-
-```bash
-mkdir -p ~/.hermes/plugins/daterail/skills/daterail-gigs
-cd ~/.hermes/plugins/daterail
-curl -fsSO https://daterail.com/developers/daterail-plugin/plugin.json
-curl -fsSO https://daterail.com/developers/daterail-plugin/mcp.json
-curl -fso skills/daterail-gigs/SKILL.md https://daterail.com/developers/daterail-skill/SKILL.md
-hermes plugins enable daterail
-```
-
 Start a new session (or type `/reload mcp`). Check that it is there with `hermes plugins list` (daterail: enabled).
 In a session the tools are called `mcp__daterail__get_agenda` and so on, the skill `daterail:daterail-gigs`.
 
-Prefer not to install a plugin? The same in two commands:
+Hermes 0.21.6 or newer is needed. The plugin marks the DateRail server as **untrusted**, so Hermes asks you before every call that can change your agenda, on top of the preview and yes that the skill already asks for. The skill only uses the MCP tools; it never writes to DateRail with direct HTTP requests.
+
+Prefer to set it up by hand instead of installing the plugin? Add this to `~/.hermes/config.yaml`; keep `trust: untrusted`:
+
+```yaml
+mcp_servers:
+  daterail:
+    url: https://daterail.com/mcp
+    headers:
+      Authorization: "Bearer ${DATERAIL_API_KEY}"
+    trust: untrusted
+```
+
+and install the skill from this repository:
 
 ```bash
-hermes mcp add daterail --url https://daterail.com/mcp     # answer yes to "needs authentication" and paste the key at that prompt
-hermes skills install https://daterail.com/developers/daterail-skill/SKILL.md
-hermes mcp test daterail                                    # should list 7 tools
+hermes skills install https://raw.githubusercontent.com/DateRailCalendar/daterail-hermes-plugin/main/skills/daterail-gigs/SKILL.md
+hermes mcp test daterail                                    # should list 8 tools
 ```
 
 ## 2b. OpenClaw
@@ -66,7 +67,7 @@ hermes mcp test daterail                                    # should list 7 tool
 ```bash
 echo 'DATERAIL_API_KEY=dr_…' >> ~/.openclaw/.env      # then restart the Gateway
 openclaw mcp set daterail '{"url":"https://daterail.com/mcp","transport":"streamable-http","headers":{"Authorization":"Bearer ${DATERAIL_API_KEY}"}}'
-openclaw mcp probe daterail                            # should report 7 tools
+openclaw mcp probe daterail                            # should report 8 tools
 mkdir -p ~/.openclaw/skills/daterail-gigs
 curl -fso ~/.openclaw/skills/daterail-gigs/SKILL.md https://daterail.com/developers/daterail-skill/SKILL.md
 ```

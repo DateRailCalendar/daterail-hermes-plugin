@@ -6,40 +6,34 @@ description: Add, change, list or remove gigs (concerts, shows, events) in a Dat
 # DateRail gigs
 
 DateRail (https://daterail.com) is a hosted gig agenda that bands and venues show on their website.
-This skill turns what the user says into structured gigs, shows them for confirmation, and saves them through the DateRail API.
+This skill turns what the user says into structured gigs, shows them for confirmation, and saves them through the DateRail MCP server.
 
 ## How to reach DateRail
 
-Use the first that works:
+Use only the **MCP tools** from the `daterail` server (`https://daterail.com/mcp`): `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `delete_gig`, `delete_gigs`, `get_followers`.
+This plugin marks that server as untrusted, so Hermes also asks the user before every call that can change the agenda.
+Never write to DateRail any other way: no HTTP requests, `curl` or scripts against the DateRail API, not even when a tool fails. If the tools are not available, explain the setup below and stop.
 
-1. **MCP tools** from the `daterail` server (`https://daterail.com/mcp`): `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `delete_gig`, `delete_gigs`, `get_followers`. Prefer these.
-2. **HTTP API**, base `https://daterail.com/api/v1`, header `Authorization: Bearer $DATERAIL_API_KEY`, JSON with `Content-Type: application/json`.
-   Always reference the environment variable; never print, echo or log its value.
+| Task | MCP tool |
+|---|---|
+| Agenda info, today's date, limits | `get_agenda` |
+| Follower numbers, new followers | `get_followers` (optional `since`) |
+| List gigs (default from today) | `list_gigs` |
+| Preview new gigs (saves nothing) | `preview_gigs` |
+| Add gigs (max 50 per call) | `add_gigs` |
+| Preview a change | `update_gig` with `dryRun: true` |
+| Change a gig (only the fields you send) | `update_gig` |
+| Delete one gig | `delete_gig` with `id` |
+| Delete one gig by its `externalId` | `delete_gig` with `externalId` |
+| Delete several gigs (max 50) | `delete_gigs` with `ids` and/or `externalIds` (`dryRun: true` to check) |
 
-| Task | MCP tool | HTTP |
-|---|---|---|
-| Agenda info, today's date, limits | `get_agenda` | `GET /agenda` |
-| Follower numbers, new followers | `get_followers` (optional `since`) | `GET /followers?since=YYYY-MM-DD` |
-| List gigs (default from today) | `list_gigs` | `GET /gigs?from=YYYY-MM-DD&to=…&limit=…` |
-| Preview new gigs (saves nothing) | `preview_gigs` | `POST /gigs` with `{"gigs":[…],"dryRun":true}` |
-| Add gigs (max 50 per call) | `add_gigs` | `POST /gigs` with `{"gigs":[…]}` |
-| Preview a change | `update_gig` with `dryRun: true` | `PATCH /gigs/{id}` with the changed fields and `"dryRun":true` |
-| Change a gig (only the fields you send) | `update_gig` | `PATCH /gigs/{id}` |
-| Delete one gig | `delete_gig` with `id` | `DELETE /gigs/{id}` |
-| Delete one gig by its `externalId` | `delete_gig` with `externalId` | `DELETE /gigs/by-external-id/{externalId}` |
-| Delete several gigs (max 50) | `delete_gigs` | `POST /gigs/delete` with `{"ids":["m1","m2"]}` and/or `{"externalIds":["show-1"]}` (`"dryRun":true` to check) |
-
-`dryRun` may go in the JSON body or as `?dryRun=true`. A change preview returns `before` and `gig` (old and new). Ids look like `m123`.
+A change preview returns `before` and `gig` (old and new). Ids look like `m123`.
 Deleting by `externalId` is idempotent: if no gig has it (anymore), the answer is `deleted: false` (or the value is in `notFoundExternalIds`), not an error. Unknown `ids` come back in `notFound`.
 
-If nothing works, explain the one-time setup and stop. There are two ways:
-
-- **Sign in with DateRail** (Claude, ChatGPT and other apps that support MCP with OAuth): connect `https://daterail.com/mcp` as a connector
-  (in Claude: the DateRail connector, or Settings › Connectors › Add custom connector), sign in, tick the agenda and click Allow.
-  They can tick several agendas, also from a second DateRail account; each stays revocable on its own.
-- **API key** (Claude Code, Codex, Hermes, OpenClaw, scripts): the user creates a key in the DateRail app under
-  **Shows › API and AI assistants** and puts it in the assistant's MCP settings or in the `DATERAIL_API_KEY`
-  environment variable (Hermes: `~/.hermes/.env`, OpenClaw: `~/.openclaw/.env`; see https://daterail.com/developers).
+If the tools are not available, explain the one-time setup and stop: the user creates a key in the DateRail app under
+**Shows › API and AI assistants**, puts it in `~/.hermes/.env` as `DATERAIL_API_KEY=…`, installs this plugin
+(`hermes plugins install DateRailCalendar/daterail-hermes-plugin --enable`) and starts a new session.
+See https://github.com/DateRailCalendar/daterail-hermes-plugin for details.
 
 **Never ask the user to paste the API key or a password into the chat.**
 If they paste one anyway, do not repeat it, and tell them to revoke it in the app and make a new one, because it is now in the chat history.
@@ -102,7 +96,7 @@ Errors look like `{ "error": { "code", "message", "field" } }`. Fix what you can
 - `rate_limited` (429): wait the `retryAfter` seconds from the error (also in the `Retry-After` header), tell the user you are waiting, then continue where you left off.
 - `quota_exceeded`: the monthly allowance is used up; tell the user when it resets (`error.resetsAt`) and that Pro has no limit, and stop.
 - `gig_limit`: the Free plan holds at most 25 upcoming gigs; nothing was added. Tell the user, existing gigs stay; adding works again once one has passed, or with Pro.
-- `pro_required`: this needs Pro (writing through the REST API, webhooks, Zapier, Make, n8n); tell the user.
+- `pro_required`: this needs Pro; tell the user.
 - `unauthorized`: key missing, wrong or revoked; point to the setup above. `insufficient_scope`: the key is read-only.
 - `duplicate` (or status `duplicate` in a batch): it is already in the agenda; say so, don't retry.
 - `missing_place`: ask for the venue or city.
@@ -115,4 +109,4 @@ Errors look like `{ "error": { "code", "message", "field" } }`. Fix what you can
 
 Keys that start with `dr_test_` work on a separate test agenda at the same URLs and MCP server. If `get_agenda` returns `sandbox.enabled: true`,
 tell the user once that this is the test environment: what you add there is not on their website and followers get no message.
-Work exactly as above (preview, confirm, save). `POST /sandbox/reset` empties the test agenda; only call it when the user asks.
+Work exactly as above (preview, confirm, save). To empty the test agenda, the user can do that in the DateRail app; do not try to do it yourself.
