@@ -7,8 +7,9 @@ It can also list what is coming up, change gigs, remove them (always after an ex
 
 This is an [Agent Plugins v1](https://agent-plugins.org) package with two parts:
 
-- **MCP server** `daterail` at `https://daterail.com/mcp` (Streamable HTTP), tools
-  `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `delete_gig`, `delete_gigs`, `get_followers`;
+- **MCP server** `daterail` at `https://daterail.com/mcp` (Streamable HTTP), 18 tools:
+  `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `update_gigs`, `update_series_date`, `delete_gig`, `delete_gigs`,
+  `get_followers`, `get_stats`, `get_schedule_conflicts`, `get_changes`, `undo_changes`, `start_import`, `end_import`, `list_imports`, `undo_import`;
 - **skill** `daterail-gigs`: how to turn chat text into gigs (dates, start vs. doors time, venue and city, status, price)
   and the preview → confirm → save flow.
 
@@ -59,7 +60,7 @@ and install the skill from this repository:
 
 ```bash
 hermes skills install https://raw.githubusercontent.com/DateRailCalendar/daterail-hermes-plugin/main/skills/daterail-gigs/SKILL.md
-hermes mcp test daterail                                    # should list 8 tools
+hermes mcp test daterail                                    # should list 18 tools
 ```
 
 ## 2b. OpenClaw
@@ -67,7 +68,7 @@ hermes mcp test daterail                                    # should list 8 tool
 ```bash
 echo 'DATERAIL_API_KEY=dr_…' >> ~/.openclaw/.env      # then restart the Gateway
 openclaw mcp set daterail '{"url":"https://daterail.com/mcp","transport":"streamable-http","headers":{"Authorization":"Bearer ${DATERAIL_API_KEY}"}}'
-openclaw mcp probe daterail                            # should report 8 tools
+openclaw mcp probe daterail                            # should report 18 tools
 mkdir -p ~/.openclaw/skills/daterail-gigs
 curl -fso ~/.openclaw/skills/daterail-gigs/SKILL.md https://daterail.com/developers/daterail-skill/SKILL.md
 ```

@@ -21,7 +21,7 @@ This skill turns what the user says into structured gigs, shows them for confirm
 
 Use the first that works:
 
-1. **MCP tools** from the `daterail` server (`https://daterail.com/mcp`): `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `delete_gig`, `delete_gigs`, `get_followers`. Prefer these.
+1. **MCP tools** from the `daterail` server (`https://daterail.com/mcp`): `get_agenda`, `list_gigs`, `preview_gigs`, `add_gigs`, `update_gig`, `update_gigs`, `update_series_date`, `delete_gig`, `delete_gigs`, `get_followers`, `get_stats`, `get_schedule_conflicts`, `get_changes`, `undo_changes`, `start_import`, `end_import`, `list_imports`, `undo_import`. Prefer these.
 2. **HTTP API**, base `https://daterail.com/api/v1`, header `Authorization: Bearer $DATERAIL_API_KEY`, JSON with `Content-Type: application/json`.
    Always reference the environment variable; never print, echo or log its value.
 
@@ -29,7 +29,7 @@ Use the first that works:
 |---|---|---|
 | Agenda info, today's date, limits | `get_agenda` | `GET /agenda` |
 | Follower numbers, new followers | `get_followers` (optional `since`) | `GET /followers?since=YYYY-MM-DD` |
-| List gigs (default from today) | `list_gigs` | `GET /gigs?from=YYYY-MM-DD&to=…&limit=…` |
+| List gigs (default from today) | `list_gigs` | `GET /gigs?from=YYYY-MM-DD&to=…&limit=…&offset=…`, or `?query=…` to search |
 | Preview new gigs (saves nothing) | `preview_gigs` | `POST /gigs` with `{"gigs":[…],"dryRun":true}` |
 | Add gigs (max 50 per call) | `add_gigs` | `POST /gigs` with `{"gigs":[…]}` |
 | Preview a change | `update_gig` with `dryRun: true` | `PATCH /gigs/{id}` with the changed fields and `"dryRun":true` |
@@ -44,7 +44,8 @@ Deleting by `externalId` is idempotent: if no gig has it (anymore), the answer i
 If nothing works, explain the one-time setup and stop. There are two ways:
 
 - **Sign in with DateRail** (Claude, ChatGPT and other apps that support MCP with OAuth): connect `https://daterail.com/mcp` as a connector
-  (in Claude: the DateRail connector, or Settings › Connectors › Add custom connector), sign in, tick the agenda and click Allow.
+  (in Claude: the DateRail connector, or [Customize › Connectors](https://claude.ai/customize/connectors) › Add custom connector;
+  on Team and Enterprise plans an admin adds it first), sign in, tick the agenda and click Allow.
   They can tick several agendas, also from a second DateRail account; each stays revocable on its own.
 - **API key** (Claude Code, Codex, Hermes, OpenClaw, scripts): the user creates a key in the DateRail app under
   **Shows › API and AI assistants** and puts it in the assistant's MCP settings or in the `DATERAIL_API_KEY`
@@ -76,15 +77,43 @@ Then for each gig:
 ## Adding: preview, confirm, save
 
 1. `preview_gigs` with `{ "expectedAgendaId": "<agenda.id from get_agenda>", "gigs": [...] }`. Nothing is saved.
-   Leave out gigs that come back as `duplicate`, `failed` or `would_update` and preview the clean set again: `add_gigs` only adds new gigs.
+   A gig that is `duplicate` (or `would_update`) has a `conflict`: the new gig, the existing gig, `existingId` and the reason. Show both and ask what to do, then preview the whole list again with the choice on that gig, as `onConflict` plus `conflictId` (the `existingId`):
+   `create_anyway` (a different gig, add it too), `merge` (only fill in what is still empty), `update_existing` (the new values win; empty ones clear nothing) or `skip`.
+   Never pick for the user, and never change a correct date, time, venue or city to get around a conflict. A different start time is simply a second gig; if the result has `sameDay`, mention what else is on that day.
+   If the result has `scheduleConflicts`, a musician already plays with another project around that date. Always say so, with the level (`impossible`, `possible` or `fits`), and let the user decide; it blocks nothing. With `self: false` only that this member is booked is known: never guess where or with whom.
+   Fix or leave out gigs that come back as `failed`.
 2. Show one line per gig, in the user's language, for example:
    `Sun Mar 14, 2027 · 20:30 · De Gloeilamp, Amsterdam · €15`
    `Sat Feb 13 – Sun Feb 14, 2027 · Winter Fest · 013, Tilburg · free`
    Mention any duplicates ("already in the agenda"), errors, and the choices you made (year, doors vs. start time). Ask: "Shall I add these?"
 3. Only after a clear yes: `add_gigs` with exactly the same input, including the same `expectedAgendaId` (with sign-in via OAuth it is required).
    If the user changes something, preview again. A correction ("no, nine o'clock") is not a yes.
-   With sign-in via OAuth the server only accepts `add_gigs` when it matches the last preview of this connection (valid for 15 minutes).
+   After the yes, call `add_gigs` with only `expectedAgendaId` and the `previewId` from the preview (valid for 60 minutes): DateRail saves exactly what was shown. With sign-in via OAuth the server only saves what was previewed.
 4. Report what was added in one or two lines. **Remember the returned ids** in this conversation, so "remove that again" or "change the Galmhuis one" can find the gig. Remember only the id: always fetch its current details again before a change.
+
+## Large imports, old gigs and undo
+
+- More than 50 gigs: agree on the limits first (which agenda, at most how many, past gigs only, only new ones, private gigs hidden, how long) and get one explicit yes. Then `start_import` with those limits, and `add_gigs` with `{ "sessionId": "ses_…", "gigs": [...] }` per batch of up to 50, without a preview per batch. DateRail enforces the limits; never widen them without asking. Report per batch what was created, skipped and failed, and close with `end_import`.
+- Old gigs: set `importMode: "historical"` in the preview (a session with `onlyPast` does this by itself). Only gigs before today are accepted, and followers and webhooks hear nothing.
+- Undo: every batch returns an `importId`. Call `undo_import` with that id (or the `sessionId` for the whole import) and `dryRun: true`, say how many gigs will be removed and restored, get a yes, then call it without `dryRun`. Gigs changed after the import are listed in `kept` and stay. `list_imports` shows recent imports.
+- Over REST: `POST /imports` (start), `GET /imports`, `POST /imports/{id}/undo`, `POST /imports/{sessionId}/end`.
+
+## History, statistics and sources
+
+- `get_agenda` returns `api`: the version, `features` and recent changes. If something listed there is missing from your tools, your tool definitions are outdated: ask the user to refresh the connection.
+- "What changed?" or "who changed this?": `get_changes` (optionally one `gigId`), kept for 60 days. To fix a mistake: `undo_changes` with the `changeIds` and `dryRun: true`, show it, get a yes, then without `dryRun`.
+- Own fields and labels: `get_agenda` lists them in `agenda.fields` (key, label, type, and for a label its `options`). Fill them with `extra`, e.g. `{"extra":{"lineup":"Quartet"}}`; only the keys you send change and `""` empties one. New fields are made by the owner in DateRail, so if one is missing, say so instead of putting it in the title.
+- Fixed series ("every first Tuesday"): one gig with `repeat` (`weekly`, `2weekly`, `monthly`, `monthly-weekday`, `daily` or an iCal rule such as `FREQ=MONTHLY;BYDAY=1TU`) and `repeatUntil`. `date` is the first date. Show `seriesDates` from the preview, and ask for the end date if there is none.
+- One evening of a series: `update_series_date` (`skip`, `cancel`, `move`, `keep`, `add`, `undo`), never `update_gig`, which changes the whole series.
+- Every gig has a `version`. Send the `version` you showed the user along with a change or deletion. On `gig_changed` nothing was saved: show `current`, say that it was changed in the meantime, and preview again.
+- "My agenda", "all my gigs": `list_gigs` returns the whole schedule, including the bands and projects linked to the agenda (`linkedAgendas` in `get_agenda`; through REST add `includeLinkedProjects=true`). Name the `agenda` with each gig and offer in one sentence to show only one (`onlyAgendaId`). Change a gig only with its own `agenda.id` as `expectedAgendaId`; `editable: false` means this connection can only read it. Hidden and private gigs are there for the personal planning of the user: never publish or share them without asking. Add a new gig to the agenda of the band that plays; ask when that is not clear. `possibleDuplicateOf`: ask, never assume.
+- Finding a gig: `list_gigs` with `query` (words from title, venue, city, tour, notes) searches all dates; `status` and `visibility` filter, `offset` pages.
+- The same or different changes on several gigs: `update_gigs` with `updates` (max 50, each with an `id`), first with `dryRun: true`, one yes for the whole list. The `importId` in the answer undoes the batch with `undo_import`.
+- Totals ("how many gigs in 2019", countries, cities, venues): `get_stats`, not a full `list_gigs`. Read its `note`: private and hidden gigs are included.
+- "Am I booked twice?": `get_schedule_conflicts` lists upcoming double bookings between linked bands, with travel time.
+- If you looked something up, add `source` to the gig: `url`, `name`, `checkedOn`, `confidence`, and `fields` for a source per field. Only the owner sees it. Never invent a source.
+- Fields the owner filled in by hand stay when you send a known `externalId` again; they come back in `kept`.
+- Over REST: `GET /changes`, `POST /changes/undo`, `GET /stats`.
 
 ## Always work from the current gig
 
@@ -113,12 +142,15 @@ Errors look like `{ "error": { "code", "message", "field" } }`. Fix what you can
 - `gig_limit`: the Free plan holds at most 25 upcoming gigs; nothing was added. Tell the user, existing gigs stay; adding works again once one has passed, or with Pro.
 - `pro_required`: this needs Pro (writing through the REST API, webhooks, Zapier, Make, n8n); tell the user.
 - `unauthorized`: key missing, wrong or revoked; point to the setup above. `insufficient_scope`: the key is read-only.
-- `duplicate` (or status `duplicate` in a batch): it is already in the agenda; say so, don't retry.
+- `duplicate` (or status `duplicate` in a batch): it seems to be in the agenda already; show `conflict` and let the user choose (see above). Don't retry without a choice.
+- `conflict_changed`: the existing gig is no longer a match; preview again. `conflict_ambiguous`: several gigs match; ask which one and pass its id as `conflictId`.
 - `missing_place`: ask for the venue or city.
 - `preview_required` (409): the input differs from the last preview, or the preview expired. Preview again and ask again; don't retry blindly.
 - `agenda_required` (409): several agendas are connected; pass the right id as `expectedAgendaId`, or ask which one.
 - `agenda_mismatch` (409): the connected agenda is not the one in `expectedAgendaId`. Call `get_agenda`, check the band with the user, preview again.
-- Never retry a write whose result is unclear without checking `list_gigs` first.
+- `preview_changed` (409): the agenda changed since the preview, nothing was saved; `changed` lists what is different. `preview_expired`: preview again.
+- Every error also has `retryable`, `newPreviewRequired` and `actions` (what you can do), and `gigIds` when existing gigs are involved.
+- Result unclear after a timeout? Repeat `add_gigs` with the same `previewId` (or the same `sessionId` and gigs): nothing is saved twice, and `replayed: true` means it had already worked. For any other write check `list_gigs` first.
 
 ## Test environment (sandbox)
 
